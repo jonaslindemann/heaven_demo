@@ -2,10 +2,16 @@
   "name": "heaven-demo",
   "version": "0",
   "$comment-baseline": "Same baseline as ../ivf2/vcpkg.json: the prebuilt ivf2 libraries link imgui/implot statically, so their versions must match.",
-  "builtin-baseline": "05925b52317eb9a900a8583782e630aafd7a8929",
+  "builtin-baseline": "0e54c56a29db185d784a3afeb864b8ca822c1866",
   "dependencies": [
     "assimp",
     "freetype",
+    {
+      "name": "glad",
+      "features": [
+        "gl-api-46"
+      ]
+    },
     "glfw3",
     "glm",
     {

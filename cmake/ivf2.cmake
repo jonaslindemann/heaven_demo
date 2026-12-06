@@ -1,5 +1,6 @@
-# Imports the prebuilt ivf2 libraries from an external ivf2 checkout (IVF2_DIR) as
-# ivf2::ivf2 (everything except ivfmusic) and ivf2::ivfmusic. Build ivf2 itself first,
+# Imports the prebuilt ivf2 (2.0) libraries from an external ivf2 checkout (IVF2_DIR) as
+# ivf2::ivf2 (everything except ivfmusic) and ivf2::ivfmusic, with the same short aliases
+# as ivf2's package (ivf2::core, ivf2::ui, ivf2::math, ivf2::music). Build ivf2 itself first,
 # in its own tree, with the same configurations you build this project in:
 #   cmake --preset vs
 #   cmake --build --preset vs-debug / vs-release
@@ -7,7 +8,8 @@
 # Expects
 #   - headers in ${IVF2_DIR}/include and the generated <ivf/config.h> in ${IVF2_BUILD_DIR}/include,
 #   - libraries in ${IVF2_BUILD_DIR}/lib/<Config> (multi-config generators) or
-#     ${IVF2_BUILD_DIR}/lib (single-config), Debug libraries with a 'd' postfix,
+#     ${IVF2_BUILD_DIR}/lib (single-config), named ivf2_<short name> (ivf2_core, ivf2_ui,
+#     ivf2_math, ivf2_music), Debug libraries with a 'd' postfix,
 #   - runtime data (shaders/, fonts/) in ${IVF2_DIR}/data.
 
 set(IVF2_DIR "${PROJECT_SOURCE_DIR}/../ivf2" CACHE PATH "Path to the ivf2 source tree")
@@ -26,6 +28,7 @@ endif()
 find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
+find_package(glad CONFIG REQUIRED)   # OpenGL loader, from vcpkg since ivf2 2.0
 find_package(glm CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
@@ -52,29 +55,32 @@ if(_ivf2_config_h MATCHES "#define IVF2_HAS_IMPLOT 1")
     list(APPEND _ivfui_deps implot::implot)
 endif()
 
-# Imports one prebuilt ivf2 library as ivf2::<lib>, linking <deps...>
-function(_ivf2_import_library lib)
-    find_library(_ivf2_${lib}_release NAMES ${lib}
+# Imports one prebuilt ivf2 library as ivf2::<lib> and ivf2::<short>, linking <deps...>.
+# The library file is ivf2_<short> (ivf2_cored in Debug).
+function(_ivf2_import_library lib short)
+    set(_file ivf2_${short})
+    find_library(_ivf2_${lib}_release NAMES ${_file}
         PATHS "${IVF2_BUILD_DIR}/lib/Release" "${IVF2_BUILD_DIR}/lib" NO_DEFAULT_PATH NO_CACHE)
-    find_library(_ivf2_${lib}_debug NAMES ${lib}d
+    find_library(_ivf2_${lib}_debug NAMES ${_file}d
         PATHS "${IVF2_BUILD_DIR}/lib/Debug" "${IVF2_BUILD_DIR}/lib" NO_DEFAULT_PATH NO_CACHE)
 
     if(NOT _ivf2_${lib}_release AND NOT _ivf2_${lib}_debug)
-        message(FATAL_ERROR "ivf2 library '${lib}' not found under ${IVF2_BUILD_DIR}/lib. Build ivf2 first.")
+        message(FATAL_ERROR "ivf2 library '${_file}' not found under ${IVF2_BUILD_DIR}/lib. Build ivf2 2.0 first.")
     endif()
 
     add_library(ivf2::${lib} STATIC IMPORTED GLOBAL)
+    add_library(ivf2::${short} ALIAS ivf2::${lib})
     if(_ivf2_${lib}_release)
         set_property(TARGET ivf2::${lib} APPEND PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
         set_target_properties(ivf2::${lib} PROPERTIES IMPORTED_LOCATION_RELEASE "${_ivf2_${lib}_release}")
     else()
-        message(WARNING "ivf2 Release library '${lib}' not found; Release builds will fail to link.")
+        message(WARNING "ivf2 Release library '${_file}' not found; Release builds will fail to link.")
     endif()
     if(_ivf2_${lib}_debug)
         set_property(TARGET ivf2::${lib} APPEND PROPERTY IMPORTED_CONFIGURATIONS DEBUG)
         set_target_properties(ivf2::${lib} PROPERTIES IMPORTED_LOCATION_DEBUG "${_ivf2_${lib}_debug}")
     else()
-        message(WARNING "ivf2 Debug library '${lib}' not found; Debug builds will fail to link.")
+        message(WARNING "ivf2 Debug library '${_file}' not found; Debug builds will fail to link.")
     endif()
     set_target_properties(ivf2::${lib} PROPERTIES
         MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
@@ -87,26 +93,24 @@ function(_ivf2_import_library lib)
 endfunction()
 
 # Same targets and dependencies as ivf2's exported package (ivf2Targets.cmake)
-_ivf2_import_library(glad OpenGL::GL)
-_ivf2_import_library(generator glm::glm)
-_ivf2_import_library(ivfmath glm::glm)
-_ivf2_import_library(ivf ivf2::glad ivf2::generator ivf2::ivfmath OpenGL::GL
+_ivf2_import_library(ivfmath math glm::glm)
+_ivf2_import_library(ivf core glad::glad ivf2::ivfmath OpenGL::GL
     imgui::imgui nlohmann_json::nlohmann_json Threads::Threads ${_ivf_deps})
-_ivf2_import_library(ivfui ivf2::ivf glfw imgui::imgui ${_ivfui_deps})
+_ivf2_import_library(ivfui ui ivf2::ivf glfw imgui::imgui ${_ivfui_deps})
 
 add_library(ivf2 INTERFACE)
 add_library(ivf2::ivf2 ALIAS ivf2)
-target_link_libraries(ivf2 INTERFACE ivf2::ivfui ivf2::ivf ivf2::ivfmath ivf2::generator ivf2::glad)
+target_link_libraries(ivf2 INTERFACE ivf2::ivfui ivf2::ivf ivf2::ivfmath)
 
 # ivfmusic: scenes driven by a song (GLFWMusicSceneWindow, Automation, Score). The Renoise
-# reader inside it needs miniz and pugixml when ivf2 was built with IVF_WITH_RENOISE.
+# reader inside it needs miniz and pugixml when ivf2 was built with IVF2_WITH_RENOISE.
 find_package(miniz CONFIG QUIET)
 find_package(pugixml CONFIG QUIET)
 set(_ivfmusic_deps ivf2::ivfui nlohmann_json::nlohmann_json)
 if(TARGET miniz::miniz AND TARGET pugixml::pugixml)
     list(APPEND _ivfmusic_deps miniz::miniz pugixml::pugixml)
 endif()
-_ivf2_import_library(ivfmusic ${_ivfmusic_deps})
+_ivf2_import_library(ivfmusic music ${_ivfmusic_deps})
 
 # ivf2_copy_runtime_files() and ivfmusic_add_executable() from the ivf2 tree; the
 # runtime data (shaders/, fonts/) is copied from ivf2's data/ directory.

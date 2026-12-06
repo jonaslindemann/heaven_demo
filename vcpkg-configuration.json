@@ -1,5 +1,5 @@
 {
-  "$comment": "ivf2's overlay ports (e.g. kubazip with a corrected source hash), so packages match the prebuilt ivf2 libraries.",
+  "$comment": "ivf2's overlay ports, so packages match the prebuilt ivf2 libraries.",
   "overlay-ports": [
     "../ivf2/overlay-ports"
   ]
